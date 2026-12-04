@@ -1,6 +1,23 @@
+# Maven
+target/
+dependency-reduced-pom.xml
 
+# Java
+*.class
+*.log
+hs_err_pid*
+
+# IDEs
+.idea/
 *.iml
-.idea/*
-*/target/*
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+
+# Query outputs
 query*.csv
 time*.txt
