@@ -1,3 +1,3 @@
 #!/bin/bash
 
-java  -cp 'lib/jars/*' "ar.edu.itba.server.Server" $*
+java  -cp 'lib/jars/*' "ar.edu.itba.server.Server" "$@"
