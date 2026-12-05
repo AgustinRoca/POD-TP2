@@ -13,3 +13,23 @@ jobs:
           java-version: 8
           cache: maven
       - run: mvn -B package
+
+  # One server node on 127.0.0.1, the five queries for BUE and VAN, outputs compared with e2e/expected.py
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 8
+          cache: maven
+      - run: mvn -B package -DskipTests
+      - run: e2e/run.sh "$RUNNER_TEMP/e2e"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-output
+          path: |
+            ${{ runner.temp }}/e2e/out
+            ${{ runner.temp }}/e2e/server.log

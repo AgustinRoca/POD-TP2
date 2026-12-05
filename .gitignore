@@ -21,3 +21,6 @@ hs_err_pid*
 # Query outputs
 query*.csv
 time*.txt
+
+# Python
+__pycache__/
