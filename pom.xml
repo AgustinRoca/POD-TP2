@@ -16,7 +16,7 @@
     <com.opencsv.version>5.2</com.opencsv.version>
     <commons-cli.version>1.4</commons-cli.version>
     <commons-csv.version>1.8</commons-csv.version>
-    <hazelcast.version>3.6.5</hazelcast.version>
+    <hazelcast.version>3.7.8</hazelcast.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <slf4j.version>1.7.12</slf4j.version>
   </properties>

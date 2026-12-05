@@ -18,6 +18,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -67,5 +68,23 @@ public class AverageReducersFactoryTest {
         Assert.assertEquals(ans.get("sp1"), 22.0);
         Assert.assertEquals(ans.get("sp2"), 21.0);
         Assert.assertEquals(ans.get("sp3"), 15.666666666666666);
+    }
+
+    // Vancouver diameters have decimals, which must not be dropped
+    @Test
+    public void averagesFractionalDiameters() throws ExecutionException, InterruptedException {
+        iTreeList.addAll(Arrays.asList(
+                new Tree(City.VANCOUVER, "LEYLAND CYPRESS", "n1", "st1", 37.5),
+                new Tree(City.VANCOUVER, "LEYLAND CYPRESS", "n1", "st1", 37.25),
+                new Tree(City.VANCOUVER, "LEYLAND CYPRESS", "n2", "st1", 37.0),
+                new Tree(City.VANCOUVER, "LEYLAND CYPRESS", "n2", "st1", 37.25),
+                new Tree(City.VANCOUVER, "SOURWOOD", "n1", "st1", 2.5),
+                new Tree(City.VANCOUVER, "SOURWOOD", "n1", "st1", 3.5)));
+        final KeyValueSource<String, Tree> source = KeyValueSource.fromList(iTreeList);
+        final Job<String, Tree> job = jobTracker.newJob(source);
+        ICompletableFuture<Map<String, Double>> result = job.mapper(new SpeciesDiameterMapper()).reducer(new AverageReducerFactory()).submit();
+        Map<String,Double> ans = result.get();
+        Assert.assertEquals(37.25, ans.get("LEYLAND CYPRESS"), 0.0);
+        Assert.assertEquals(3.0, ans.get("SOURWOOD"), 0.0);
     }
 }

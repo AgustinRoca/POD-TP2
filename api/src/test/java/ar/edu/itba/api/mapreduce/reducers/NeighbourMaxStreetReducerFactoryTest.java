@@ -21,6 +21,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
@@ -78,5 +79,35 @@ public class NeighbourMaxStreetReducerFactoryTest {
         Assert.assertEquals(ans.get("n5").getKey(),"st1");
         Assert.assertEquals(ans.get("n5").getValue().intValue(),1);
 
+    }
+
+    private static void addTrees(List<Tree> trees, String neighbourhood, String street, int quantity) {
+        for (int i = 0; i < quantity; i++) {
+            trees.add(new Tree(City.CABA, "sp1", neighbourhood, street, 20.0));
+        }
+    }
+
+    // 3500 trees, so the combiners send several chunks of 1000. In n1, B has the biggest count inside one chunk
+    // (1000) but A has the most trees (1800); n2 ends in a tie that goes to the alphabetically first street.
+    @Test
+    public void addsUpTheStreetCountsOfEveryChunk() throws ExecutionException, InterruptedException {
+        List<Tree> trees = new ArrayList<Tree>();
+        addTrees(trees, "n1", "A", 900);
+        addTrees(trees, "n1", "B", 1100);
+        addTrees(trees, "n1", "A", 900);
+        addTrees(trees, "n2", "D", 100);
+        addTrees(trees, "n2", "C", 300);
+        addTrees(trees, "n2", "D", 200);
+        iTreeList.addAll(trees);
+        final KeyValueSource<String, Tree> source = KeyValueSource.fromList(iTreeList);
+        final Job<String, Tree> job = jobTracker.newJob(source);
+        JobCompletableFuture<Map<String, MapEntrySimple<String, Long>>> result = job.mapper(new StreetCountMapper())
+                .combiner(new StreetCountCombinerFactory())
+                .reducer(new NeighbourMaxStreetReducerFactory()).submit();
+        Map<String, MapEntrySimple<String, Long>> ans = result.get();
+        Assert.assertEquals("A", ans.get("n1").getKey());
+        Assert.assertEquals(1800, ans.get("n1").getValue().intValue());
+        Assert.assertEquals("C", ans.get("n2").getKey());
+        Assert.assertEquals(300, ans.get("n2").getValue().intValue());
     }
 }
