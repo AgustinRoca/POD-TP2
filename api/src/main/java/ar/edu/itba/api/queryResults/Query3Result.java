@@ -1,5 +1,7 @@
 package ar.edu.itba.api.queryResults;
 
+import ar.edu.itba.api.utils.DecimalUtils;
+
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -29,17 +31,11 @@ public class Query3Result implements Comparable<Query3Result>{
         return list;
     }
 
+    // Average diameter descending, then species ascending. The average is compared truncated to 2 decimals,
+    // as it is printed, so species that print the same value come out alphabetically
     @Override
     public int compareTo(Query3Result o) {
-        long d = (long) (diameterAverage * 100);
-        long od = (long) (o.diameterAverage * 100);
-
-        if(d < od){
-            return 1;
-        } else if(d == od) {
-            return species.compareTo(o.species);
-        } else {
-            return -1;
-        }
+        int r = DecimalUtils.truncate(o.diameterAverage).compareTo(DecimalUtils.truncate(diameterAverage));
+        return r != 0 ? r : species.compareTo(o.species);
     }
 }

@@ -10,7 +10,8 @@ public class AverageReducerFactory implements ReducerFactory<String, Double, Dou
     }
 
     private class AverageReducer extends Reducer<Double, Double> {
-        private long diameterSum;
+        // double, not long: Vancouver diameters have decimals
+        private double diameterSum;
         private long totalTrees;
 
         @Override
@@ -27,7 +28,7 @@ public class AverageReducerFactory implements ReducerFactory<String, Double, Dou
 
         @Override
         public Double finalizeReduce() {
-            return (double) diameterSum / totalTrees;
+            return diameterSum / totalTrees;
         }
     }
 }

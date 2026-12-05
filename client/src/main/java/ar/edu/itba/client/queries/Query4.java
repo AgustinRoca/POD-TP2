@@ -6,6 +6,7 @@ import ar.edu.itba.api.mapreduce.collators.MinQuantityCollator;
 import ar.edu.itba.api.mapreduce.combiners.StringCountCombinerFactory;
 import ar.edu.itba.api.mapreduce.mappers.SpeciesNeighbourCountMapper;
 import ar.edu.itba.api.mapreduce.reducers.NeighbourCountReducerFactory;
+import ar.edu.itba.client.utils.ClusterNames;
 import com.hazelcast.client.HazelcastClient;
 import com.hazelcast.client.config.ClientConfig;
 import com.hazelcast.core.HazelcastInstance;
@@ -21,11 +22,13 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
 public class Query4 {
+    public static final String JOB_TRACKER = "pair-neigh-of-at-least-species";
+
     private final ICompletableFuture<Map<String, Long>> result;
 
     public Query4 (HazelcastInstance hz, String species, long min) {
-        JobTracker jobTracker = hz.getJobTracker("pair-neigh-of-at-least-species");
-        final IList<Tree> trees = hz.getList("tree-list");
+        JobTracker jobTracker = hz.getJobTracker(JOB_TRACKER);
+        final IList<Tree> trees = hz.getList(ClusterNames.TREE_LIST);
         final KeyValueSource<String, Tree> source = KeyValueSource.fromList(trees);
 
         final Job<String, Tree> job = jobTracker.newJob(source);

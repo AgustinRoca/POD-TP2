@@ -5,6 +5,7 @@ import ar.edu.itba.api.queryResults.Query3Result;
 import ar.edu.itba.api.mapreduce.collators.TopNCollator;
 import ar.edu.itba.api.mapreduce.mappers.SpeciesDiameterMapper;
 import ar.edu.itba.api.mapreduce.reducers.AverageReducerFactory;
+import ar.edu.itba.client.utils.ClusterNames;
 import com.hazelcast.client.HazelcastClient;
 import com.hazelcast.client.config.ClientConfig;
 import com.hazelcast.core.HazelcastInstance;
@@ -20,11 +21,13 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
 public class Query3 {
+    public static final String JOB_TRACKER = "biggest-tree-species";
+
     private final ICompletableFuture<Map<String, Double>> result;
 
     public Query3 (HazelcastInstance hz, long qtyToShow) {
-        JobTracker jobTracker = hz.getJobTracker("biggest-tree-species");
-        final IList<Tree> trees = hz.getList("tree-list");
+        JobTracker jobTracker = hz.getJobTracker(JOB_TRACKER);
+        final IList<Tree> trees = hz.getList(ClusterNames.TREE_LIST);
         final KeyValueSource<String, Tree> source = KeyValueSource.fromList(trees);
 
         final Job<String, Tree> job = jobTracker.newJob(source);

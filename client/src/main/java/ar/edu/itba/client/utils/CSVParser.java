@@ -6,12 +6,19 @@ import com.opencsv.CSVReaderHeaderAware;
 import com.opencsv.exceptions.CsvValidationException;
 
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.util.*;
 import java.util.function.Consumer;
 
 public abstract class CSVParser {
     private final Collection<Tree> trees = new LinkedList<>();
     private final Map<String, Long> population = new HashMap<>();
+    private final Charset charset;
+
+    // charset: encoding of the city's CSV files
+    protected CSVParser(Charset charset) {
+        this.charset = charset;
+    }
 
     public Collection<Tree> getTrees() {
         return this.trees;
@@ -43,13 +50,13 @@ public abstract class CSVParser {
     }
 
     private void parse(String filepath, Consumer<Map<String, String>> recordConsumer) throws IOException {
-        try (CSVReaderHeaderAware reader = CSVUtils.getReader(CSVUtils.getFileReader(filepath))) {
+        try (CSVReaderHeaderAware reader = CSVUtils.getReader(CSVUtils.getFileReader(filepath, charset))) {
             Map<String, String> record;
             while ((record = reader.readMap()) != null) {
                 recordConsumer.accept(record);
             }
         } catch (IOException | CsvValidationException e) {
-            throw new IOException("Error while trying to read CSV file from: " + filepath + ". File not found, not enough permissions or format error");
+            throw new IOException("Error while trying to read CSV file from: " + filepath + ". File not found, not enough permissions or format error", e);
         }
     }
 

@@ -6,6 +6,7 @@ import ar.edu.itba.api.mapreduce.collators.TreesPerPersonCollator;
 import ar.edu.itba.api.mapreduce.combiners.StringCountCombinerFactory;
 import ar.edu.itba.api.mapreduce.mappers.NeighbourCountMapper;
 import ar.edu.itba.api.mapreduce.reducers.NeighbourCountReducerFactory;
+import ar.edu.itba.client.utils.ClusterNames;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.core.ICompletableFuture;
 import com.hazelcast.core.IList;
@@ -20,12 +21,14 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
 public class Query1 {
+    public static final String JOB_TRACKER = "trees-per-person";
+
     private final ICompletableFuture<Map<String, Double>> result;
 
     public Query1(HazelcastInstance hz) {
-        JobTracker jobTracker = hz.getJobTracker("trees-per-person");
-        final IMap<String, Long> populations = hz.getMap("populations-map");
-        final IList<Tree> trees = hz.getList("tree-list");
+        JobTracker jobTracker = hz.getJobTracker(JOB_TRACKER);
+        final IMap<String, Long> populations = hz.getMap(ClusterNames.POPULATIONS_MAP);
+        final IList<Tree> trees = hz.getList(ClusterNames.TREE_LIST);
         final KeyValueSource<String, Tree> source = KeyValueSource.fromList(trees);
 
         final Job<String, Tree> job = jobTracker.newJob(source);

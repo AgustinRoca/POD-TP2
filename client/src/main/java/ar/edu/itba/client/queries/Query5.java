@@ -6,6 +6,7 @@ import ar.edu.itba.api.mapreduce.collators.ThousandTreesCollator;
 import ar.edu.itba.api.mapreduce.combiners.StringCountCombinerFactory;
 import ar.edu.itba.api.mapreduce.mappers.NeighbourCountMapper;
 import ar.edu.itba.api.mapreduce.reducers.NeighbourCountReducerFactory;
+import ar.edu.itba.client.utils.ClusterNames;
 import com.hazelcast.client.HazelcastClient;
 import com.hazelcast.client.config.ClientConfig;
 import com.hazelcast.core.HazelcastInstance;
@@ -21,11 +22,13 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
 public class Query5 {
+    public static final String JOB_TRACKER = "pair-neigh-with-same-thousand-trees";
+
     private final ICompletableFuture<Map<String, Long>> result;
 
     public Query5 (HazelcastInstance hz) {
-        JobTracker jobTracker = hz.getJobTracker("pair-neigh-with-same-thousand-trees");
-        final IList<Tree> trees = hz.getList("tree-list");
+        JobTracker jobTracker = hz.getJobTracker(JOB_TRACKER);
+        final IList<Tree> trees = hz.getList(ClusterNames.TREE_LIST);
         final KeyValueSource<String, Tree> source = KeyValueSource.fromList(trees);
 
         final Job<String, Tree> job = jobTracker.newJob(source);

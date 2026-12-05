@@ -1,11 +1,11 @@
 package ar.edu.itba.client.utils;
 
 import ar.edu.itba.api.queryResults.Query1Result;
+import ar.edu.itba.api.utils.DecimalUtils;
 import org.apache.commons.csv.CSVPrinter;
 
 import java.io.IOException;
 import java.util.Collection;
-import java.util.Locale;
 
 public class Query1Writer extends QueryWriter {
     private static final String[] HEADERS = {"BARRIO", "ARBOLES_POR_HABITANTE"};
@@ -18,8 +18,10 @@ public class Query1Writer extends QueryWriter {
 
     public void write(Collection<Query1Result> results) throws IOException {
         for (Query1Result result : results) {
-            System.out.println(result.getNeighbourhood() + ": " + String.format(Locale.US, "%.2f", result.getTreesPerPerson()));
-            this.printer.printRecord(result.getNeighbourhood(), String.format(Locale.US, "%.2f", result.getTreesPerPerson()));
+            // Truncated to 2 decimals, the same value the results are sorted by
+            String treesPerPerson = DecimalUtils.format(result.getTreesPerPerson());
+            System.out.println(result.getNeighbourhood() + ": " + treesPerPerson);
+            this.printer.printRecord(result.getNeighbourhood(), treesPerPerson);
         }
         this.printer.flush();
     }

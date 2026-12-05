@@ -3,10 +3,13 @@ package ar.edu.itba.client.utils;
 import ar.edu.itba.api.City;
 
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.util.HashMap;
 import java.util.Map;
 
 public class CABACSVParser extends CSVParser {
+    // arbolesBUE.csv is Windows-1252: Latin-1 accents plus 0x92 for the apostrophes in "Populus nigra `’Italica’"
+    private static final Charset CHARSET = Charset.forName("windows-1252");
     private static final Map<TreeHeaders, String> treeHeaders = new HashMap<>();
     private static final Map<CityHeaders, String> cityHeaders = new HashMap<>();
     static {
@@ -19,6 +22,10 @@ public class CABACSVParser extends CSVParser {
             cityHeaders.put(CityHeaders.NAME, "nombre");
             cityHeaders.put(CityHeaders.POPULATION, "habitantes");
         }
+    }
+
+    public CABACSVParser() {
+        super(CHARSET);
     }
 
     @Override

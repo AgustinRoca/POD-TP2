@@ -6,6 +6,10 @@ import org.apache.commons.csv.CSVPrinter;
 import org.apache.commons.csv.QuoteMode;
 
 import java.io.*;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 
 public abstract class CSVUtils {
     public static final String CSV_EXTENSION = "csv";
@@ -32,15 +36,13 @@ public abstract class CSVUtils {
         );
     }
 
-    public static Reader getFileReader(String filepath) throws IOException {
-        try {
-            return new InputStreamReader(ClassLoader.getSystemResourceAsStream(filepath));
-        } catch (NullPointerException e) {
-            throw new IOException("File " + filepath + " not found");
-        }
+    // Reads the file from the filesystem (not the classpath) with the file's own charset, not the platform's
+    public static Reader getFileReader(String filepath, Charset charset) throws IOException {
+        return new BufferedReader(new InputStreamReader(Files.newInputStream(Paths.get(filepath)), charset));
     }
 
-    public static Writer getFileWriter(String filepath) throws FileNotFoundException {
-        return new OutputStreamWriter(new FileOutputStream(filepath));
+    // Results are always written in UTF-8, whatever the platform charset
+    public static Writer getFileWriter(String filepath) throws IOException {
+        return Files.newBufferedWriter(Paths.get(filepath), StandardCharsets.UTF_8);
     }
 }

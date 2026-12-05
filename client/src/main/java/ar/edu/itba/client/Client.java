@@ -9,7 +9,6 @@ import com.hazelcast.client.HazelcastClient;
 import com.hazelcast.client.config.ClientConfig;
 import com.hazelcast.client.config.ClientNetworkConfig;
 import com.hazelcast.config.GroupConfig;
-import com.hazelcast.core.DistributedObject;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.core.IList;
 import com.hazelcast.core.IMap;
@@ -28,8 +27,9 @@ import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.layout.PatternLayout;
 
 import java.io.IOException;
-import java.util.Collection;
-import java.util.LinkedList;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.ExecutionException;
@@ -59,10 +59,29 @@ public class Client {
     private static final String TIME_FILENAME = "time";
     private static final String TXT_EXTENSION = "txt";
 
-    public static void main(String[] args) throws IOException, ExecutionException, InterruptedException, ParseException{
+    // Job tracker of each query, by query number - 1
+    private static final String[] JOB_TRACKERS = {
+            Query1.JOB_TRACKER, Query2.JOB_TRACKER, Query3.JOB_TRACKER, Query4.JOB_TRACKER, Query5.JOB_TRACKER
+    };
 
-        //get properties from command line
-        Properties props = parseCommandLine(args);
+    private static final String USAGE = "Usage: queryN -Dcity=BUE|VAN -Daddresses='xx.xx.xx.xx:XXXX;yy.yy.yy.yy:YYYY'"
+            + " -DinPath=directory -DoutPath=directory, plus -Dmin=n for queries 2 and 4, -Dn=n for query 3"
+            + " and -Dname=species for query 4";
+
+    public static void main(String[] args) throws IOException, ExecutionException, InterruptedException {
+
+        //get properties from command line, checking them all before connecting
+        Properties props;
+        try {
+            props = parseCommandLine(args);
+        } catch (ParseException | IllegalArgumentException e) {
+            System.err.println("Error: " + e.getMessage());
+            System.err.println(USAGE);
+            System.exit(1);
+            return;
+        }
+        int query = Integer.parseInt(props.getProperty(QUERY_OPT));
+
         createLogger(FileUtils.formatFilePath(props.getProperty(OUT_PATH_OPT), TIME_FILENAME + props.getProperty(QUERY_OPT), TXT_EXTENSION));
         logger.info("Start");
 
@@ -70,20 +89,18 @@ public class Client {
         String[] clientAddresses = props.getProperty(NODES_ADDRS_OPT).split(";");
 
         HazelcastInstance hz = connect(clientAddresses);
-        logger.info("Inicio de lectura de archivos");
-        loadFiles(props, hz);
-        logger.info("Fin de lectura de archivos");
-
-        logger.info("Inicio map/reduce");
+        // Whatever happens from here on, remove this client's objects and shut the client down
         try {
-            runQuery(props, hz);
-        } catch (Exception e) {
-            disconnect(hz);
-            throw e;
-        }
-        logger.info("Fin map/reduce");
+            logger.info("Inicio de lectura de archivos");
+            loadFiles(props, hz);
+            logger.info("Fin de lectura de archivos");
 
-        disconnect(hz);
+            logger.info("Inicio map/reduce");
+            runQuery(props, hz);
+            logger.info("Fin map/reduce");
+        } finally {
+            disconnect(hz, query);
+        }
     }
 
     private static void runQuery(Properties props, HazelcastInstance hz) throws InterruptedException, ExecutionException, IOException {
@@ -132,39 +149,22 @@ public class Client {
         } else if (city.equals(VANCOUVER_CITY)) {
             csvParser = new VancouverCSVParser();
         } else {
-            disconnect(hz);
             throw new IllegalArgumentException("Supplied city value is unsupported: " + city);
         }
-        try {
-            csvParser.parseTrees(FileUtils.formatFilePath(props.getProperty(IN_PATH_OPT), TREES_FILENAME + city, CSV_EXTENSION));
-        } catch (IOException e) {
-            System.err.println(e.getMessage());
-            disconnect(hz);
-            throw e;
-        }
+        csvParser.parseTrees(FileUtils.formatFilePath(props.getProperty(IN_PATH_OPT), TREES_FILENAME + city, CSV_EXTENSION));
 
-        //load tree list provided above
-        IList<Tree> iTreeList = hz.getList("tree-list");
-        try {
-            iTreeList.addAll(csvParser.getTrees());
-        } catch (Exception e) {
-            // Heap out of memory exception and others
-            disconnect(hz);
-            throw e;
-        }
+        //load tree list provided above, emptying first whatever a run that failed may have left in it
+        IList<Tree> iTreeList = hz.getList(ClusterNames.TREE_LIST);
+        iTreeList.clear();
+        iTreeList.addAll(csvParser.getTrees());
 
         //if query1 add the population map
         if(props.getProperty(QUERY_OPT).equals("1")){
             csvParser.parseCities(FileUtils.formatFilePath(props.getProperty(IN_PATH_OPT), CITIES_FILENAME + city, CSV_EXTENSION));
 
-            IMap<String, Long> populationsIMap = hz.getMap("populations-map");
-            try {
-                populationsIMap.putAll(csvParser.getPopulation());
-            } catch (Exception e) {
-                // Heap out of memory exception and others
-                disconnect(hz);
-                throw e;
-            }
+            IMap<String, Long> populationsIMap = hz.getMap(ClusterNames.POPULATIONS_MAP);
+            populationsIMap.clear();
+            populationsIMap.putAll(csvParser.getPopulation());
         }
     }
 
@@ -190,77 +190,99 @@ public class Client {
         return HazelcastClient.newHazelcastClient(cfg);
     }
 
-    private static void disconnect(HazelcastInstance hz) {
-        //remove all added objects
-        hz.getDistributedObjects().forEach(DistributedObject::destroy);
-        // disconnect from cluster
-        hz.shutdown();
+    // Destroys only this client's objects (the tree list, the populations map and the query's job tracker), not
+    // the rest of the cluster's, and always shuts the client down
+    private static void disconnect(HazelcastInstance hz, int query) {
+        try {
+            hz.getList(ClusterNames.TREE_LIST).destroy();
+            if (query == 1) {
+                hz.getMap(ClusterNames.POPULATIONS_MAP).destroy();
+            }
+            hz.getJobTracker(JOB_TRACKERS[query - 1]).destroy();
+        } catch (RuntimeException e) {
+            System.err.println("Could not remove the client's objects from the cluster: " + e.getMessage());
+        } finally {
+            // disconnect from cluster
+            hz.shutdown();
+        }
     }
 
     //TODO: check this vs System.getProperty("property name");
     private static Properties parseCommandLine(String[] args) throws ParseException {
-        // basic options needed
-        Option queryOption = new Option(JAVA_OPT, "specifies the query to execute");
-        queryOption.setArgName(QUERY_OPT);
-        queryOption.setRequired(true);
-
-        Option cityOption = new Option(JAVA_OPT, "specifies the city dataset used");
-        cityOption.setArgName(CITY_OPT);
-        cityOption.setRequired(true);
-
-        Option addressesOption = new Option(JAVA_OPT, "specifies the ip addresses of the nodes");
-        addressesOption.setArgName(NODES_ADDRS_OPT);
-        addressesOption.setRequired(true);
-
-        Option inPathOption = new Option(JAVA_OPT, "specifies the path to the input files");
-        inPathOption.setArgName(IN_PATH_OPT);
-        inPathOption.setRequired(true);
-
-        Option outPathOption = new Option(JAVA_OPT, "specifies the path to the output files");
-        outPathOption.setArgName(OUT_PATH_OPT);
-        outPathOption.setRequired(true);
+        // Every parameter is a -Dkey=value pair of the same Commons CLI option "D", so Commons CLI can't tell which
+        // ones are missing: validateProperties checks them
+        Option propertiesOption = new Option(JAVA_OPT, "query parameters, as -Dkey=value");
 
         //return the properties given
-        Properties properties = CommandUtils.parseCommandLine(
-                args,
-                queryOption, cityOption,addressesOption,inPathOption,outPathOption
-        );
-
-        properties.putAll(parseQueryArgsCommandLine(Integer.parseInt(properties.getProperty(QUERY_OPT)), args));
-
+        Properties properties = CommandUtils.parseCommandLine(args, propertiesOption);
+        validateProperties(properties);
         return properties;
     }
 
-    // Apache Commons CLI necesita que parseemos los opcionales antes, porque
-    // el parser siempre chequea requeridos, y si mezclamos opciones requeridas
-    // y no requeridas estas ultimas se tomaran como requeridas
-    private static Properties parseQueryArgsCommandLine(int query, String[] args) throws ParseException {
-        //specific options
+    // Checks the parameters every query needs and the ones of the chosen query, and that the input files are there.
+    // Throws IllegalArgumentException with a message for the user.
+    static void validateProperties(Properties props) {
+        for (String option : new String[]{QUERY_OPT, CITY_OPT, NODES_ADDRS_OPT, IN_PATH_OPT, OUT_PATH_OPT}) {
+            requireOption(props, option);
+        }
 
-        Collection<Option> options = new LinkedList<>();
+        String queryValue = props.getProperty(QUERY_OPT);
+        if (!queryValue.matches("[1-5]")) {
+            throw new IllegalArgumentException("-Dquery must be 1, 2, 3, 4 or 5, not '" + queryValue + "'");
+        }
+        int query = Integer.parseInt(queryValue);
+
+        String city = props.getProperty(CITY_OPT);
+        if (!city.equals(CABA_CITY) && !city.equals(VANCOUVER_CITY)) {
+            throw new IllegalArgumentException("-D" + CITY_OPT + " must be " + CABA_CITY + " or " + VANCOUVER_CITY + ", not '" + city + "'");
+        }
+        if (props.getProperty(NODES_ADDRS_OPT).trim().isEmpty()) {
+            throw new IllegalArgumentException("-D" + NODES_ADDRS_OPT + " is empty");
+        }
+
         if (query == 2 || query == 4) {
-            Option minOpt = new Option(JAVA_OPT, "min parameter: specific to queries 2 and 4");
-            minOpt.setArgName(MIN_OPT);
-            minOpt.setRequired(true);
-            options.add(minOpt);
+            requireNonNegativeNumber(props, MIN_OPT);
         }
         if (query == 3) {
-            Option nOpt = new Option(JAVA_OPT, "n parameter: specific to query 3");
-            nOpt.setArgName(N_OPT);
-            nOpt.setRequired(true);
-            options.add(nOpt);
+            requireNonNegativeNumber(props, N_OPT);
         }
-        if (query == 4) {
-            Option nameOpt = new Option(JAVA_OPT, "name parameter: specific to query 4");
-            nameOpt.setArgName(NAME_OPT);
-            nameOpt.setRequired(true);
-            options.add(nameOpt);
+        if (query == 4 && requireOption(props, NAME_OPT).isEmpty()) {
+            throw new IllegalArgumentException("-D" + NAME_OPT + " is empty");
         }
 
-        return CommandUtils.parseCommandLine(
-                args,
-                options.toArray(new Option[0])
-        );
+        String inPath = props.getProperty(IN_PATH_OPT);
+        requireFile(FileUtils.formatFilePath(inPath, TREES_FILENAME + city, CSV_EXTENSION));
+        if (query == 1) {
+            requireFile(FileUtils.formatFilePath(inPath, CITIES_FILENAME + city, CSV_EXTENSION));
+        }
+    }
+
+    private static String requireOption(Properties props, String option) {
+        String value = props.getProperty(option);
+        if (value == null) {
+            throw new IllegalArgumentException("missing -D" + option);
+        }
+        return value;
+    }
+
+    private static void requireNonNegativeNumber(Properties props, String option) {
+        String value = requireOption(props, option);
+        try {
+            if (Long.parseLong(value) >= 0) {
+                return;
+            }
+        } catch (NumberFormatException e) {
+            // reported below
+        }
+        throw new IllegalArgumentException("-D" + option + " must be a non-negative integer, not '" + value + "'");
+    }
+
+    private static void requireFile(String filepath) {
+        Path path = Paths.get(filepath);
+        if (!Files.isRegularFile(path)) {
+            throw new IllegalArgumentException("input file " + path.toAbsolutePath()
+                    + " not found: -D" + IN_PATH_OPT + " must be the directory with the CSV files");
+        }
     }
 
     private static void createLogger(String logFilePath) {
